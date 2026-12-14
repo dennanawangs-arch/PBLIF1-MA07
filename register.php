@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/koneksi.php'; ?>
 
 <!DOCTYPE html>
 <html lang="id">
@@ -124,7 +125,7 @@
 
         <p class="subtitle">Buat akun anggota kelas</p>
 
-        <form action="#" method="POST">
+        <form action="register.php" method="POST">
 
             <div class="form-group">
                 <label for="nim">NIM</label>
