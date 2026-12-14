@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/koneksi.php'; ?>
 
 <!DOCTYPE html>
 <html lang="id">
@@ -15,20 +16,20 @@
 
     <div class="navbar-right">
         BENDAHARA |
-        <a href="#">Profil</a> |
-        <a href="login.html">Keluar</a>
+        <a href="profil.php">Profil</a> |
+        <a href="login.php">Keluar</a>
     </div>
 </header>
 
 <!-- SIDEBAR -->
 <aside class="sidebar">
-    <a href="dashboard_bendahara.html">Dashboard</a>
-    <a href="data_anggota.html">Data Anggota</a>
-    <a href="jenis_iuran.html">Jenis Iuran</a>
-    <a href="pemasukan.html">Pemasukan</a>
-    <a href="pengeluaran.html">Pengeluaran</a>
-    <a href="cari_transaksi.html" class="active">Cari Transaksi</a>
-    <a href="#">Laporan</a>
+    <a href="dashboard_bendahara.php">Dashboard</a>
+    <a href="data_anggota.php">Data Anggota</a>
+    <a href="jenis_iuran.php">Jenis Iuran</a>
+    <a href="pemasukan.php">Pemasukan</a>
+    <a href="pengeluaran.php">Pengeluaran</a>
+    <a href="cari_transaksi.php" class="active">Cari Transaksi</a>
+    <a href="laporan.php">Laporan</a>
 </aside>
 
 <!-- KONTEN UTAMA -->
