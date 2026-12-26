@@ -1,65 +1,50 @@
 <?php
-error_reporting(E_ALL);
-ini_set('display_errors', '1');
-
 session_start();
 require_once __DIR__ . '/koneksi.php';
-
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
     $nim = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
 
     if (!$db_ok || !$koneksi) {
         $error = 'Koneksi database gagal: ' . $db_error;
     } else {
-
-        $query = mysqli_prepare(
-            $koneksi,
-            "SELECT id_user, nim, nama, password, role FROM user WHERE nim = ?"
-        );
-
-        if ($query) {
-            mysqli_stmt_bind_param($query, "s", $nim);
-            mysqli_stmt_execute($query);
-
-            $hasil = mysqli_stmt_get_result($query);
-            $data = mysqli_fetch_assoc($hasil);
-
-            if ($data && password_verify($password, $data['password'])) {
-
+        $stmt = mysqli_prepare($koneksi, "SELECT id_user, nim, nama, password, role FROM `user` WHERE nim = ? LIMIT 1");
+        if (!$stmt) {
+            $error = 'Query login gagal: ' . mysqli_error($koneksi);
+        } else {
+            mysqli_stmt_bind_param($stmt, 's', $nim);
+            mysqli_stmt_execute($stmt);
+            $result = mysqli_stmt_get_result($stmt);
+            $akun = mysqli_fetch_assoc($result);
+            if ($akun && password_verify($password, $akun['password'])) {
                 session_regenerate_id(true);
-
-                $_SESSION['id_user'] = $data['id_user'];
-                $_SESSION['nim'] = $data['nim'];
-                $_SESSION['nama'] = $data['nama'];
-                $_SESSION['role'] = $data['role'];
-
-                if ($data['role'] === 'Bendahara') {
-                    header("Location: dashboard_bendahara.php");
+                // Cookie: simpan NIM terakhir selama 30 hari
+                setcookie('nim_terakhir', $akun['nim'], time() + (86400 * 30), '/');
+                $_SESSION['id_user'] = $akun['id_user'];
+                $_SESSION['nim'] = $akun['nim'];
+                $_SESSION['nama'] = $akun['nama'];
+                $_SESSION['role'] = $akun['role'];
+                mysqli_stmt_close($stmt);
+                if ($akun['role'] === 'Bendahara') {
+                    header('Location: dashboard_bendahara.php');
                     exit;
-                } elseif ($data['role'] === 'Anggota') {
-                    header("Location: dashboard_anggota.php");
+                } elseif ($akun['role'] === 'Anggota') {
+                    header('Location: dashboard_anggota.php');
                     exit;
                 } else {
-                    $error = 'Role pengguna tidak dikenali.';
+                    session_destroy();
+                    $error = 'Role akun tidak dikenali.';
                 }
-
             } else {
-                $error = 'NIM atau password salah!';
+                $error = 'NIM atau password salah.';
             }
-
-            mysqli_stmt_close($query);
-
-        } else {
-            $error = 'Gagal menjalankan query: ' . mysqli_error($koneksi);
+            if ($stmt) { mysqli_stmt_close($stmt); }
         }
     }
 }
 ?>
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -68,137 +53,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Login - Kas Kelas</title>
 
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: Arial, sans-serif;
-        }
 
-        body {
-            background-color: #f4f6f9;
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            border-top: 13px solid #3169df;
-        }
-
-        .login-container {
-            width: 580px;
-            min-height: 676px;
-            background-color: white;
-            border: 1px solid #c5d2e2;
-            border-radius: 20px;
-            padding: 46px 88px;
-            text-align: center;
-        }
-
-        .login-container h1 {
-            color: #19334e;
-            font-size: 32px;
-            margin-bottom: 20px;
-        }
-
-        .subtitle {
-            color: #718096;
-            font-size: 21px;
-            margin-bottom: 55px;
-        }
-
-        .form-group {
-            text-align: left;
-            margin-bottom: 46px;
-        }
-
-        .form-group label {
-            display: block;
-            color: #64748b;
-            font-size: 15px;
-            margin-bottom: 8px;
-        }
-
-        .form-group input {
-            width: 100%;
-            height: 49px;
-            padding: 12px 14px;
-            border: 1px solid #c5d2e2;
-            border-radius: 8px;
-            outline: none;
-            font-size: 15px;
-        }
-
-        .form-group input:focus {
-            border-color: #3169df;
-        }
-
-        .form-group input::placeholder {
-            color: #9aa9bc;
-        }
-
-        .btn-login {
-            width: 100%;
-            height: 45px;
-            background-color: #3169df;
-            color: white;
-            border: none;
-            border-radius: 9px;
-            font-size: 15px;
-            text-align: center;
-            padding-left: 16px;
-            cursor: pointer;
-        }
-
-        .btn-login:hover {
-            background-color: #2457c5;
-        }
-
-        .register {
-            margin-top: 34px;
-            font-size: 15px;
-        }
-
-        .register a {
-            color: #3169ff;
-            text-decoration: none;
-        }
-
-        .register a:hover {
-            text-decoration: underline;
-        }
-
-        .footer {
-            color: #718096;
-            font-size: 15px;
-            margin-top: 68px;
-        }
-
-        .error-message {
-            color: #dc2626;
-            font-size: 14px;
-            margin-bottom: 20px;
-        }
-
-        @media (max-width: 650px) {
-            .login-container {
-                width: 90%;
-                min-height: auto;
-                padding: 40px 25px;
-            }
-
-            .login-container h1 {
-                font-size: 27px;
-            }
-
-            .subtitle {
-                font-size: 18px;
-                margin-bottom: 40px;
-            }
-
-            .footer {
-                margin-top: 50px;
-            }
-        }
+        *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,Arial,sans-serif}
+        body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px;background:radial-gradient(circle at 15% 15%,#d9f4fa 0,transparent 30%),linear-gradient(135deg,#0e2f5b,#17618a)}
+        .login-container{width:min(460px,100%);background:#fff;border:1px solid rgba(255,255,255,.5);border-radius:24px;padding:38px 42px;text-align:center;box-shadow:0 25px 70px rgba(0,20,50,.28)}
+        .brand{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;margin:0 auto 12px;color:#153b68;text-decoration:none;font-size:20px;font-weight:800;letter-spacing:1.5px}
+        .brand img{display:block;width:138px;height:112px;max-width:100%;object-fit:contain;margin:0 auto}
+        .login-container h1{font-size:25px;letter-spacing:1px;color:#153b68;margin-bottom:8px}
+        .subtitle{color:#74849a;font-size:15px;margin:0 0 30px}
+        .form-group{text-align:left;margin-bottom:20px}
+        .form-group label{display:block;color:#344a66;font-size:13px;font-weight:700;margin-bottom:8px}
+        .form-group input{width:100%;height:49px;padding:12px 14px;border:1px solid #dce6f0;border-radius:10px;outline:none;font-size:14px;background:#fbfdff}
+        .form-group input:focus{border-color:#16aeca;box-shadow:0 0 0 3px rgba(22,174,202,.12)}
+        .btn-login{width:100%;height:49px;background:linear-gradient(100deg,#14558b,#13aeca);color:#fff;border:0;border-radius:10px;font-size:14px;font-weight:700;letter-spacing:.7px;cursor:pointer;margin-top:4px}
+        .btn-login:hover{filter:brightness(.95)}
+        .register{margin-top:24px;font-size:13px}.register a{color:#147da6;text-decoration:none;font-weight:700}
+        .footer{color:#98a5b5;font-size:12px;margin-top:30px}
+        @media(max-width:500px){.login-container{padding:28px 22px}.brand img{width:118px;height:96px}}
     </style>
 </head>
 
@@ -206,12 +77,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <div class="login-container">
 
-        <h1>KAS KELAS</h1>
+        <div class="brand"><img src="assets/logo-polibatam.webp" alt="Logo Politeknik Negeri Batam"><span>KAS KELAS</span></div>
 
         <p class="subtitle">Masuk ke akun Anda</p>
-
         <?php if ($error !== ''): ?>
-            <div class="error-message">
+            <div style="color:#dc2626; margin-bottom:20px;">
                 <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?>
             </div>
         <?php endif; ?>
@@ -225,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     id="username"
                     name="username"
                     placeholder="Masukkan NIM atau username"
+                    value="<?= htmlspecialchars($_COOKIE['nim_terakhir'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                     required
                 >
             </div>
@@ -260,5 +131,3 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 </body>
 </html>
-
-
