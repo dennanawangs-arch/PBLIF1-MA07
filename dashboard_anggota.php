@@ -1,4 +1,80 @@
-<?php require_once __DIR__ . '/koneksi.php'; ?>
+<?php
+require_once __DIR__ . '/guard.php';
+session_start();
+require_once __DIR__ . '/koneksi.php';
+if (!isset($_SESSION['id_user'] ))   {
+    header('Location: login.php');
+    exit;
+}
+
+// AMBIL DATA PEMBAYARAN ANGGOTA YANG LOGIN (dicocokkan lewat NIM)
+$total_iuran = 0;
+$sudah_dibayar = 0;
+$belum_dibayar = 0;
+$riwayat = [];
+
+if ($db_ok && $koneksi) {
+    $nim = $_SESSION['nim'] ?? '';
+
+    $stmt = $koneksi->prepare("SELECT id_anggota FROM anggota WHERE nim = ? LIMIT 1");
+    if ($stmt) {
+        $stmt->bind_param("s", $nim);
+        $stmt->execute();
+        $hasil = $stmt->get_result();
+        $anggota = $hasil->fetch_assoc();
+        $stmt->close();
+
+        if ($anggota) {
+            $id_anggota = (int)$anggota['id_anggota'];
+
+            $stmt = $koneksi->prepare(
+                "SELECT COUNT(*) AS jumlah, SUM(jumlah_bayar) AS total
+                 FROM pembayaran WHERE id_anggota = ?"
+            );
+            if ($stmt) {
+                $stmt->bind_param("i", $id_anggota);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $sudah_dibayar = (int)($row['jumlah'] ?? 0);
+                $total_iuran = (int)($row['total'] ?? 0);
+                $stmt->close();
+            }
+
+            $stmt = $koneksi->prepare(
+                "SELECT p.tanggal_bayar, ji.nama_iuran, p.jumlah_bayar
+                 FROM pembayaran p
+                 INNER JOIN jenis_iuran ji ON p.id_jenis = ji.id_jenis
+                 WHERE p.id_anggota = ?
+                 ORDER BY p.tanggal_bayar DESC
+                 LIMIT 5"
+            );
+            if ($stmt) {
+                $stmt->bind_param("i", $id_anggota);
+                $stmt->execute();
+                $hasil = $stmt->get_result();
+                while ($row = $hasil->fetch_assoc()) {
+                    $riwayat[] = $row;
+                }
+                $stmt->close();
+            }
+
+            // Belum dibayar = jenis iuran yang belum pernah dibayar anggota ini
+            $stmt = $koneksi->prepare(
+                "SELECT COUNT(*) AS jumlah FROM jenis_iuran
+                 WHERE id_jenis NOT IN
+                 (SELECT id_jenis FROM pembayaran WHERE id_anggota = ?)"
+            );
+            if ($stmt) {
+                $stmt->bind_param("i", $id_anggota);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $belum_dibayar = (int)($row['jumlah'] ?? 0);
+                $stmt->close();
+            }
+        }
+    }
+}
+?>
 
 <!DOCTYPE html>
 <html lang="id">
@@ -11,20 +87,16 @@
 <body>
 
 <header class="navbar">
-    <h1>KAS KELAS</h1>
+    <a class="brand" href="#"><img src="assets/logo-polibatam.webp" alt="Politeknik Negeri Batam"><span>KAS KELAS</span></a>
     <div class="navbar-right">
-        ANGGOTA | <a href="profil.php">Profil</a> | <a href="login.php">Keluar</a>
+        ANGGOTA | <?= e($_SESSION['nama'] ?? 'Anggota') ?> | <a href="logout.php">Keluar</a>
     </div>
 </header>
 
 <aside class="sidebar">
     <a href="dashboard_anggota.php" class="active">Dashboard</a>
-    <a href="data_anggota.php">Data Anggota</a>
-    <a href="jenis_iuran.php">Jenis Iuran</a>
-    <a href="pemasukan.php">Pemasukan</a>
-    <a href="pengeluaran.php">Pengeluaran</a>
-    <a href="cari_transaksi.php">Cari Transaksi</a>
-    <a href="laporan.php">Laporan</a>
+    <a href="laporan_anggota.php">Laporan</a>
+    <a href="profil.php">Profil</a>
 </aside>
 
 <main class="main-content">
@@ -35,17 +107,17 @@
 
         <div class="info-card">
             <p>Total Iuran</p>
-            <h1>Rp 150.000</h1>
+            <h1><?= rupiah($total_iuran) ?></h1>
         </div>
 
         <div class="info-card">
             <p>Sudah Dibayar</p>
-            <h1>3 tagihan</h1>
+            <h1><?= $sudah_dibayar ?> pembayaran</h1>
         </div>
 
         <div class="info-card">
             <p>Belum Dibayar</p>
-            <h1>1 tagihan</h1>
+            <h1><?= $belum_dibayar ?> jenis iuran</h1>
         </div>
 
     </div>
@@ -64,33 +136,20 @@
             </thead>
 
             <tbody>
-                <tr>
-                    <td>05/10/2026</td>
-                    <td>Iuran Bulanan</td>
-                    <td>Rp 50.000</td>
-                    <td>Lunas</td>
-                </tr>
-
-                <tr>
-                    <td>05/09/2026</td>
-                    <td>Iuran Bulanan</td>
-                    <td>Rp 50.000</td>
-                    <td>Lunas</td>
-                </tr>
-
-                <tr>
-                    <td>12/08/2026</td>
-                    <td>Iuran Kegiatan</td>
-                    <td>Rp 50.000</td>
-                    <td>Lunas</td>
-                </tr>
-
-                <tr>
-                    <td>-</td>
-                    <td>Iuran Bulanan</td>
-                    <td>Rp 50.000</td>
-                    <td>Belum bayar</td>
-                </tr>
+                <?php if (count($riwayat) > 0): ?>
+                    <?php foreach ($riwayat as $r): ?>
+                        <tr>
+                            <td><?= e(date('d/m/Y', strtotime($r['tanggal_bayar']))) ?></td>
+                            <td><?= e($r['nama_iuran']) ?></td>
+                            <td><?= rupiah($r['jumlah_bayar']) ?></td>
+                            <td>Lunas</td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <tr>
+                        <td colspan="4">Belum ada riwayat pembayaran.</td>
+                    </tr>
+                <?php endif; ?>
             </tbody>
         </table>
     </div>
