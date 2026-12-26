@@ -1,6 +1,4 @@
 <?php
-
-
 if (!defined('KONEKSI_DIMUAT')) {
     define('KONEKSI_DIMUAT', true);
 
