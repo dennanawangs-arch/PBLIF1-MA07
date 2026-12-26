@@ -1,0 +1,72 @@
+<?php
+require_once __DIR__ . '/guard.php';
+if (session_status() !== PHP_SESSION_ACTIVE) { session_start(); }
+require_once __DIR__ . '/koneksi.php';
+
+if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'Bendahara') {
+    http_response_code(403); exit('Akses ditolak.');
+}
+if (!$db_ok || !$koneksi) { http_response_code(500); exit('Koneksi database gagal.'); }
+
+$jenis = $_GET['data'] ?? '';
+$judul = '';
+$headers = [];
+$rows = [];
+
+if ($jenis === 'pemasukan') {
+    $judul = 'Data Pemasukan';
+    $headers = ['Tanggal','Nama Anggota','Jenis Iuran','Keterangan','Nominal (Rp)'];
+    $sql = "SELECT p.tanggal_bayar, a.nama AS anggota, j.nama_iuran, p.keterangan, p.jumlah_bayar
+            FROM pembayaran p INNER JOIN anggota a ON p.id_anggota=a.id_anggota
+            INNER JOIN jenis_iuran j ON p.id_jenis=j.id_jenis
+            ORDER BY p.tanggal_bayar DESC, p.id_pembayaran DESC";
+} elseif ($jenis === 'pengeluaran') {
+    $judul = 'Data Pengeluaran';
+    $headers = ['Tanggal','Nama Pengeluaran','Keterangan','Nominal (Rp)'];
+    $sql = "SELECT tanggal_pengeluaran, nama_pengeluaran, keterangan, jumlah FROM pengeluaran
+            ORDER BY tanggal_pengeluaran DESC, id_pengeluaran DESC";
+} elseif ($jenis === 'laporan') {
+    $judul = 'Laporan Keuangan';
+    $headers = ['Tanggal','Keterangan','Jenis','Nominal (Rp)'];
+    $awal = $_GET['tanggal_awal'] ?? '';
+    $akhir = $_GET['tanggal_akhir'] ?? '';
+    $validDate = static function($value) {
+        if ($value === '') return true;
+        $d = DateTime::createFromFormat('!Y-m-d', $value);
+        return $d && $d->format('Y-m-d') === $value;
+    };
+    if (!$validDate($awal) || !$validDate($akhir) || ($awal !== '' && $akhir !== '' && $awal > $akhir)) {
+        http_response_code(400); exit('Rentang tanggal tidak valid.');
+    }
+    $masuk = ''; $keluar = '';
+    if ($awal !== '') { $v=$koneksi->real_escape_string($awal); $masuk .= " AND p.tanggal_bayar >= '$v'"; $keluar .= " AND pg.tanggal_pengeluaran >= '$v'"; }
+    if ($akhir !== '') { $v=$koneksi->real_escape_string($akhir); $masuk .= " AND p.tanggal_bayar <= '$v'"; $keluar .= " AND pg.tanggal_pengeluaran <= '$v'"; }
+    $sql = "SELECT p.tanggal_bayar AS tanggal, CONCAT(a.nama,' - ',j.nama_iuran) AS keterangan, 'Pemasukan' AS jenis, p.jumlah_bayar AS nominal
+            FROM pembayaran p INNER JOIN anggota a ON p.id_anggota=a.id_anggota INNER JOIN jenis_iuran j ON p.id_jenis=j.id_jenis WHERE 1=1 $masuk
+            UNION ALL SELECT pg.tanggal_pengeluaran AS tanggal, CONCAT(pg.nama_pengeluaran,' - ',pg.keterangan) AS keterangan, 'Pengeluaran' AS jenis, pg.jumlah AS nominal
+            FROM pengeluaran pg WHERE 1=1 $keluar ORDER BY tanggal DESC";
+} else { http_response_code(400); exit('Jenis ekspor tidak dikenal.'); }
+
+$result = $koneksi->query($sql);
+if (!$result) { http_response_code(500); exit('Gagal mengambil data: ' . htmlspecialchars($koneksi->error, ENT_QUOTES, 'UTF-8')); }
+while ($row = $result->fetch_row()) { $rows[] = $row; }
+
+$filename = strtolower(str_replace(' ', '_', $judul)) . '_' . date('Ymd_His') . '.xls';
+header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+header('Content-Disposition: attachment; filename="' . $filename . '"');
+header('Cache-Control: no-store, no-cache, must-revalidate');
+echo "\xEF\xBB\xBF";
+echo '<html><head><meta charset="UTF-8"></head><body>';
+echo '<h2>' . htmlspecialchars($judul, ENT_QUOTES, 'UTF-8') . '</h2><table border="1"><thead><tr>';
+foreach ($headers as $h) echo '<th>' . htmlspecialchars($h, ENT_QUOTES, 'UTF-8') . '</th>';
+echo '</tr></thead><tbody>';
+foreach ($rows as $row) {
+    echo '<tr>';
+    foreach ($row as $cell) {
+        $value = (string)($cell ?? '');
+        echo '<td>' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '</td>';
+    }
+    echo '</tr>';
+}
+echo '</tbody></table></body></html>';
+exit;
