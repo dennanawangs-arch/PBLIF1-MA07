@@ -9,72 +9,68 @@ if (!isset($_SESSION['id_user']) || ($_SESSION['role'] ?? '') !== 'Bendahara') {
     exit;
 }
 
-$id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
-
-if (!$db_ok || !$koneksi) {
-    die('Koneksi database gagal.');
-}
-
-if ($id <= 0) {
-    die('ID jenis iuran tidak valid.');
-}
-
-// Ambil data jenis iuran
-$stmt = mysqli_prepare(
-    $koneksi,
-    "SELECT * FROM jenis_iuran WHERE id_jenis = ?"
-);
-
-mysqli_stmt_bind_param($stmt, "i", $id);
-mysqli_stmt_execute($stmt);
-
-$hasil = mysqli_stmt_get_result($stmt);
-$iuran = mysqli_fetch_assoc($hasil);
-
-if (!$iuran) {
-    die('Data jenis iuran tidak ditemukan.');
-}
-
+$pesan = '';
 $error = '';
 
-// Proses update
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// Proses tambah jenis iuran
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah'])) {
 
     $nama_iuran = trim($_POST['nama_iuran'] ?? '');
     $nominal = (int)($_POST['nominal'] ?? 0);
     $keterangan = trim($_POST['keterangan'] ?? '');
 
     if ($nama_iuran === '' || $nominal <= 0) {
-        $error = 'Nama iuran dan nominal wajib diisi!';
+        $error = 'Nama iuran dan nominal wajib diisi dengan benar!';
     } else {
-
-        $update = mysqli_prepare(
+        $stmt = mysqli_prepare(
             $koneksi,
-            "UPDATE jenis_iuran
-             SET nama_iuran = ?, nominal = ?, keterangan = ?
-             WHERE id_jenis = ?"
+            "INSERT INTO jenis_iuran (nama_iuran, nominal, keterangan)
+             VALUES (?, ?, ?)"
         );
 
         mysqli_stmt_bind_param(
-            $update,
-            "sisi",
+            $stmt,
+            "sis",
             $nama_iuran,
             $nominal,
-            $keterangan,
-            $id
+            $keterangan
         );
 
-        if (mysqli_stmt_execute($update)) {
-            header('Location: jenis_iuran.php?status=edit');
+        if (mysqli_stmt_execute($stmt)) {
+            header('Location: jenis_iuran.php?status=tambah');
             exit;
         } else {
-            $error = 'Gagal memperbarui jenis iuran!';
+            $error = 'Gagal menyimpan jenis iuran!';
         }
     }
+}
 
-    $iuran['nama_iuran'] = $nama_iuran;
-    $iuran['nominal'] = $nominal;
-    $iuran['keterangan'] = $keterangan;
+if (isset($_GET['status']) && $_GET['status'] === 'tambah') {
+    $pesan = 'Jenis iuran berhasil ditambahkan!';
+}
+
+if (isset($_GET['status']) && $_GET['status'] === 'edit') {
+    $pesan = 'Jenis iuran berhasil diperbarui!';
+}
+
+if (isset($_GET['status']) && $_GET['status'] === 'hapus') {
+    $pesan = 'Jenis iuran berhasil dihapus!';
+}
+
+// Mengambil data jenis iuran
+$data = [];
+
+if ($db_ok && $koneksi) {
+    $hasil = mysqli_query(
+        $koneksi,
+        "SELECT * FROM jenis_iuran ORDER BY id_jenis DESC"
+    );
+
+    if ($hasil) {
+        while ($row = mysqli_fetch_assoc($hasil)) {
+            $data[] = $row;
+        }
+    }
 }
 ?>
 
@@ -83,9 +79,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Jenis Iuran</title>
+    <title>Kelola Jenis Iuran</title>
     <link rel="stylesheet" href="style.css">
+
+    <style>
+        .pesan-sukses {
+            background: #d4edda;
+            color: #155724;
+            padding: 12px 15px;
+            border-radius: 7px;
+            margin-bottom: 20px;
+        }
+
+        .pesan-error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 12px 15px;
+            border-radius: 7px;
+            margin-bottom: 20px;
+        }
+
+        .aksi-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-aksi {
+            display: inline-block;
+            padding: 8px 15px;
+            border: none;
+            border-radius: 5px;
+            color: white;
+            text-decoration: none;
+            font-size: 13px;
+            cursor: pointer;
+            line-height: normal;
+        }
+
+        .btn-edit {
+            background: #3498db;
+        }
+
+        .btn-edit:hover {
+            background: #217dbb;
+        }
+
+        .btn-hapus {
+            background: #e74c3c;
+        }
+
+        .btn-hapus:hover {
+            background: #c0392b;
+        }
+
+        .aksi-container form {
+            margin: 0;
+        }
+
+        .iuran-form button {
+            height: 48px;
+        }
+    </style>
 </head>
+
 <body>
 
 <header class="navbar">
@@ -109,52 +166,127 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <main class="main-content">
 
-    <h2>Edit Jenis Iuran</h2>
+    <h2>Kelola Jenis Iuran</h2>
+
+    <p class="subtitle">
+        Atur jenis tagihan yang akan dibayarkan anggota
+    </p>
+
+    <?php if ($pesan !== ''): ?>
+        <div class="pesan-sukses"><?= e($pesan) ?></div>
+    <?php endif; ?>
 
     <?php if ($error !== ''): ?>
-        <p style="color:red; margin-bottom:20px;">
-            <?= e($error) ?>
-        </p>
+        <div class="pesan-error"><?= e($error) ?></div>
     <?php endif; ?>
+
+    <?php if (!$db_ok): ?>
+        <div class="pesan-error">
+            Koneksi database gagal: <?= e($db_error) ?>
+        </div>
+    <?php endif; ?>
+
+    <form class="iuran-form" method="POST" action="jenis_iuran.php">
+
+        <div class="form-group">
+            <label>Nama Jenis Iuran</label>
+            <input type="text"
+                   name="nama_iuran"
+                   placeholder="Contoh: Iuran Bulanan"
+                   required>
+        </div>
+
+        <div class="form-group">
+            <label>Nominal (Rp)</label>
+            <input type="number"
+                   name="nominal"
+                   placeholder="Contoh: 50000"
+                   min="1"
+                   required>
+        </div>
+
+        <div class="form-group">
+            <label>Keterangan</label>
+            <input type="text"
+                   name="keterangan"
+                   placeholder="Contoh: Dibayar setiap bulan">
+        </div>
+
+        <button type="submit" name="tambah">
+            SIMPAN
+        </button>
+
+    </form>
+
+    <h3>Daftar Jenis Iuran</h3>
 
     <div class="table-container">
 
-        <form method="POST" action="edit_jenis_iuran.php">
+        <table>
+            <thead>
+                <tr>
+                    <th>Kode</th>
+                    <th>Nama Iuran</th>
+                    <th>Nominal</th>
+                    <th>Keterangan</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
 
-            <input type="hidden" name="id" value="<?= $id ?>">
+            <tbody>
 
-            <div class="form-group" style="margin-bottom:20px;">
-                <label>Nama Jenis Iuran</label>
-                <input type="text"
-                       name="nama_iuran"
-                       value="<?= e($iuran['nama_iuran']) ?>"
-                       required>
-            </div>
+                <?php if (count($data) > 0): ?>
 
-            <div class="form-group" style="margin-bottom:20px;">
-                <label>Nominal (Rp)</label>
-                <input type="number"
-                       name="nominal"
-                       min="1"
-                       value="<?= e($iuran['nominal']) ?>"
-                       required>
-            </div>
+                    <?php foreach ($data as $iuran): ?>
+                        <tr>
+                            <td>
+                                JI-<?= str_pad($iuran['id_jenis'], 3, '0', STR_PAD_LEFT) ?>
+                            </td>
 
-            <div class="form-group" style="margin-bottom:20px;">
-                <label>Keterangan</label>
-                <input type="text"
-                       name="keterangan"
-                       value="<?= e($iuran['keterangan']) ?>">
-            </div>
+                            <td><?= e($iuran['nama_iuran']) ?></td>
 
-            <button type="submit">Simpan Perubahan</button>
+                            <td><?= rupiah($iuran['nominal']) ?></td>
 
-            <a href="jenis_iuran.php"
-               style="margin-left:10px; color:#3169df; text-decoration:none;">
-                Batal
-            </a>
+                            <td><?= e($iuran['keterangan']) ?></td>
 
-        </form>
+                            <td>
+                                <div class="aksi-container">
+
+                                    <a class="btn-aksi btn-edit"
+                                       href="edit_jenis_iuran.php?id=<?= (int)$iuran['id_jenis'] ?>">
+                                        Edit
+                                    </a>
+
+                                    <form method="POST"
+                                          action="hapus_jenis_iuran.php"
+                                          onsubmit="return confirm('Yakin ingin menghapus jenis iuran ini?')">
+
+                                        <input type="hidden"
+                                               name="id"
+                                               value="<?= (int)$iuran['id_jenis'] ?>">
+
+                                        <button type="submit"
+                                                class="btn-aksi btn-hapus">
+                                            Hapus
+                                        </button>
+
+                                    </form>
+
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+
+                <?php else: ?>
+
+                    <tr>
+                        <td colspan="5">Belum ada data jenis iuran.</td>
+                    </tr>
+
+                <?php endif; ?>
+
+            </tbody>
+        </table>
 
     </div>
 
